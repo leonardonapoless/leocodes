@@ -9,6 +9,7 @@ export interface Project {
     githubLink: string;
     demoLink: string;
     videoSize?: { width: number; height: number };
+    videoAspectRatio?: number;
     videoPosition?: { x: number; y: number };
     demoImage?: string;
     imageSize?: { width: number; height: number };
@@ -29,6 +30,7 @@ const iosProjects: Project[] = [
         githubLink: 'https://github.com/leonardonapoless/PAMS',
         demoLink: 'https://youtu.be/d1w29lK44IM',
         videoSize: { width: 1020, height: 700 },
+        videoAspectRatio: 2940 / 1912,
         videoPosition: { x: 100, y: 50 }
     },
     {
@@ -38,6 +40,7 @@ const iosProjects: Project[] = [
         githubLink: 'https://github.com/leonardonapoless/tictak',
         demoLink: 'https://youtube.com/shorts/sFOXO_k8Tg8?si=RTLpRh8eiyk4DQ09',
         videoSize: { width: 550, height: 700 },
+        videoAspectRatio: 1180 / 2556,
         videoPosition: { x: 500, y: 50 }
     },
 ];
@@ -50,6 +53,7 @@ const macosProjects: Project[] = [
         githubLink: 'https://github.com/leonardonapoless/SNAG',
         demoLink: 'https://youtu.be/PAB1vdO5bq0',
         videoSize: { width: 1020, height: 700 },
+        videoAspectRatio: 1916 / 1440,
         videoPosition: { x: 100, y: 50 }
     },
     {

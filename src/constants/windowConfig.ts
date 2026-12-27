@@ -6,6 +6,7 @@ export interface WindowState {
     width: number;
     height: number;
     videoId?: string | null;
+    videoAspectRatio?: number;
     url?: string;
     title?: string;
     imageUrl?: string;

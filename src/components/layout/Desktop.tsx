@@ -33,9 +33,11 @@ const Desktop = ({ isBooted = true }: DesktopProps) => {
 
     const [shouldAutoPlayMusic, setShouldAutoPlayMusic] = useState(false);
     const [activeMedia, setActiveMedia] = useState<'none' | 'video' | 'music'>('none');
+    const [mediaSessionOwner, setMediaSessionOwner] = useState<'music' | 'video'>('music');
 
     const handleVideoPlay = useCallback(() => {
         setActiveMedia('video');
+        setMediaSessionOwner('video');
     }, []);
 
     const handleVideoPause = useCallback(() => {
@@ -44,6 +46,7 @@ const Desktop = ({ isBooted = true }: DesktopProps) => {
 
     const handleMusicPlay = useCallback(() => {
         setActiveMedia('music');
+        setMediaSessionOwner('music');
     }, []);
 
     useEffect(() => {
@@ -134,7 +137,7 @@ const Desktop = ({ isBooted = true }: DesktopProps) => {
         });
     };
 
-    const openVideo = (videoId: string, title?: string, width?: number, height?: number, x?: number, y?: number) => {
+    const openVideo = (videoId: string, title?: string, width?: number, height?: number, x?: number, y?: number, aspectRatio?: number) => {
         setWindows(prev => {
             const newWindows = {} as Record<string, WindowState>;
             Object.keys(prev).forEach(k => {
@@ -145,6 +148,7 @@ const Desktop = ({ isBooted = true }: DesktopProps) => {
                 isOpen: true,
                 isActive: true,
                 videoId,
+                videoAspectRatio: aspectRatio,
                 title: title || 'Video Player',
                 width: width || newWindows.video.width,
                 height: height || newWindows.video.height,
@@ -238,6 +242,10 @@ const Desktop = ({ isBooted = true }: DesktopProps) => {
         });
     };
     const closeWindow = (key: string) => {
+        if (key === 'video') {
+            setActiveMedia(prev => prev === 'video' ? 'none' : prev);
+            setMediaSessionOwner('music');
+        }
         setWindows(prev => ({
             ...prev,
             [key]: { ...prev[key], isOpen: false }
@@ -474,10 +482,13 @@ const Desktop = ({ isBooted = true }: DesktopProps) => {
                         {windows.video.videoId && <VideoPlayer
                             key={`${windows.video.videoId}-${isMobile}`}
                             videoId={windows.video.videoId}
+                            aspectRatio={windows.video.videoAspectRatio}
                             isMobile={isMobile}
+                            isActive={windows.video.isActive}
                             onPlay={handleVideoPlay}
                             onPause={handleVideoPause}
                             shouldPause={activeMedia === 'music'}
+                            hasMediaSession={mediaSessionOwner === 'video'}
                         />}
                     </Window>
                 </ErrorBoundary>
@@ -671,6 +682,7 @@ const Desktop = ({ isBooted = true }: DesktopProps) => {
                             onPlaylistToggle={handlePlaylistToggle}
                             shouldAutoPlay={shouldAutoPlayMusic}
                             shouldPause={activeMedia === 'video'}
+                            hasMediaSession={mediaSessionOwner === 'music'}
                             onPlay={handleMusicPlay}
                         />
                     </Window>

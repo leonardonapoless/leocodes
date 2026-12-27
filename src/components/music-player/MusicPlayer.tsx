@@ -1,12 +1,20 @@
 import React, { useRef, useState, useEffect, useCallback } from 'react';
 import playlistData from '../../content/playlist.json';
 import MusicPlayerUI, { Song } from './MusicPlayerUI';
+import {
+    clearMediaSessionActions,
+    setMediaSessionAction,
+    setMediaSessionMetadata,
+    setMediaSessionPlaybackState,
+    setMediaSessionPosition,
+} from '../../utils/mediaSession';
 
 interface MusicPlayerProps {
     onPlaylistToggle?: (isOpen: boolean) => void;
     isPlaylistOpen?: boolean;
     shouldAutoPlay?: boolean;
     shouldPause?: boolean;
+    hasMediaSession?: boolean;
     onPlay?: () => void;
 }
 
@@ -41,7 +49,15 @@ function balancedShuffle(playlist: Song[], indices: number[]): number[] {
     return res;
 }
 
-export default function MusicPlayer({ onPlaylistToggle, isPlaylistOpen = false, shouldAutoPlay = false, shouldPause = false, onPlay }: MusicPlayerProps) {
+export default function MusicPlayer({
+    onPlaylistToggle,
+    isPlaylistOpen = false,
+    shouldAutoPlay = false,
+    shouldPause = false,
+    hasMediaSession,
+    onPlay
+}: MusicPlayerProps) {
+    const ownsMediaSession = hasMediaSession ?? !shouldPause;
     const audioA = useRef<HTMLAudioElement>(null);
     const audioB = useRef<HTMLAudioElement>(null);
     const activeRef = useRef<'A' | 'B'>('A');
@@ -127,8 +143,9 @@ export default function MusicPlayer({ onPlaylistToggle, isPlaylistOpen = false, 
         } else if (pausedByExternal.current && isMounted.current) {
             pausedByExternal.current = false;
             setIsPlaying(true);
+            if (onPlay) onPlay();
         }
-    }, [shouldPause, isPlaying]);
+    }, [shouldPause, isPlaying, onPlay]);
 
     // sync volume
     useEffect(() => {
@@ -190,6 +207,7 @@ export default function MusicPlayer({ onPlaylistToggle, isPlaylistOpen = false, 
         const nextIndex = getNextIndex(currentSongIndex);
         if (isMounted.current) {
             setCurrentSongIndex(nextIndex);
+            setCurrentTime(0);
             setIsPlaying(true);
         }
         preloadNext(nextIndex);
@@ -211,6 +229,7 @@ export default function MusicPlayer({ onPlaylistToggle, isPlaylistOpen = false, 
         loadInto(active, index);
         if (isMounted.current) {
             setCurrentSongIndex(index);
+            setCurrentTime(0);
             setIsPlaying(true);
         }
         preloadNext(index);
@@ -218,16 +237,19 @@ export default function MusicPlayer({ onPlaylistToggle, isPlaylistOpen = false, 
     }, [onPlay]);
 
     const nextSong = () => {
+        if (onPlay) onPlay();
         handleEnded();
     };
 
     const prevSong = () => {
+        if (onPlay) onPlay();
         const prevIdx = getPrevIndex(currentSongIndex);
         const active = getActive();
         if (active) active.oncanplay = null;
         loadInto(active, prevIdx);
         if (isMounted.current) {
             setCurrentSongIndex(prevIdx);
+            setCurrentTime(0);
             setIsPlaying(true);
         }
         preloadNext(prevIdx);
@@ -255,6 +277,9 @@ export default function MusicPlayer({ onPlaylistToggle, isPlaylistOpen = false, 
             if (isMounted.current) {
                 setCurrentTime(time);
             }
+            if (ownsMediaSession) {
+                setMediaSessionPosition(active.duration || duration, time);
+            }
         }
     };
 
@@ -273,6 +298,95 @@ export default function MusicPlayer({ onPlaylistToggle, isPlaylistOpen = false, 
         const seconds = Math.floor(time % 60);
         return `${minutes}:${seconds < 10 ? '0' : ''}${seconds}`;
     };
+
+    const mediaActionsRef = useRef({
+        play: () => {},
+        pause: () => {},
+        next: () => {},
+        prev: () => {},
+        seekTo: (_time: number) => {},
+    });
+
+    useEffect(() => {
+        mediaActionsRef.current = {
+            play: () => {
+                if (onPlay) onPlay();
+                if (isMounted.current) setIsPlaying(true);
+            },
+            pause: () => {
+                if (isMounted.current) setIsPlaying(false);
+            },
+            next: () => nextSong(),
+            prev: () => prevSong(),
+            seekTo: (time: number) => {
+                const active = getActive();
+                if (active && Number.isFinite(time)) {
+                    const maxDuration = Number.isFinite(active.duration) && active.duration > 0 ? active.duration : time;
+                    const clamped = Math.max(0, Math.min(time, maxDuration));
+                    active.currentTime = clamped;
+                    if (isMounted.current) setCurrentTime(clamped);
+                    setMediaSessionPosition(active.duration || duration, clamped);
+                }
+            },
+        };
+    });
+
+    // Media Session API for OS hardware media keys (macOS / Windows / Linux)
+    useEffect(() => {
+        if (!ownsMediaSession) return;
+
+        setMediaSessionAction('play', () => mediaActionsRef.current.play());
+        setMediaSessionAction('pause', () => mediaActionsRef.current.pause());
+        setMediaSessionAction('previoustrack', () => mediaActionsRef.current.prev());
+        setMediaSessionAction('nexttrack', () => mediaActionsRef.current.next());
+        setMediaSessionAction('seekto', (details) => {
+            if (typeof details.seekTime === 'number') {
+                mediaActionsRef.current.seekTo(details.seekTime);
+            }
+        });
+        clearMediaSessionActions(['seekbackward', 'seekforward', 'stop']);
+
+        return () => {
+            clearMediaSessionActions(['play', 'pause', 'previoustrack', 'nexttrack', 'seekto']);
+        };
+    }, [ownsMediaSession]);
+
+    // Sync Media Session metadata and playback state
+    useEffect(() => {
+        if (!ownsMediaSession || !currentSong) return;
+
+        const artwork: MediaImage[] = [];
+        if (currentSong.artworkUrl100) {
+            artwork.push({
+                src: currentSong.artworkUrl100,
+                sizes: '100x100',
+                type: 'image/jpeg',
+            });
+            const largeArtwork = currentSong.artworkUrl100.replace('100x100bb', '512x512bb');
+            if (largeArtwork !== currentSong.artworkUrl100) {
+                artwork.push({
+                    src: largeArtwork,
+                    sizes: '512x512',
+                    type: 'image/jpeg',
+                });
+            }
+        }
+
+        setMediaSessionMetadata({
+            title: currentSong.title,
+            artist: currentSong.artist,
+            album: currentSong.collectionName || '',
+            artwork,
+        });
+        setMediaSessionPlaybackState(isPlaying ? 'playing' : 'paused');
+    }, [currentSong, isPlaying, ownsMediaSession]);
+
+    // Sync Media Session position state on play/pause, track, or duration changes
+    useEffect(() => {
+        if (!ownsMediaSession) return;
+        const active = getActive();
+        setMediaSessionPosition(duration, active?.currentTime ?? 0);
+    }, [duration, isPlaying, currentSongIndex, ownsMediaSession]);
 
     return (
         <>

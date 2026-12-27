@@ -17,7 +17,7 @@ import sqliteIcon from '../assets/tech/database/sqliteicon.png';
 import { projectCategories, type Project } from './projectsData';
 
 interface ProjectsProps {
-    onOpenVideo?: (videoId: string, title: string, width?: number, height?: number, x?: number, y?: number) => void;
+    onOpenVideo?: (videoId: string, title: string, width?: number, height?: number, x?: number, y?: number, aspectRatio?: number) => void;
     onOpenBrowser?: (url: string, title: string) => void;
     onOpenImage?: (imageUrl: string, title: string, width?: number, height?: number, x?: number, y?: number) => void;
 }
@@ -47,7 +47,8 @@ const Projects = ({ onOpenVideo, onOpenBrowser, onOpenImage }: ProjectsProps) =>
             const videoId = extractYouTubeVideoId(project.demoLink);
 
             if (videoId && onOpenVideo) {
-                onOpenVideo(videoId, project.name, project.videoSize?.width, project.videoSize?.height, project.videoPosition?.x, project.videoPosition?.y);
+                const aspectRatio = project.videoAspectRatio ?? (project.demoLink.includes('/shorts/') ? 9 / 16 : 16 / 9);
+                onOpenVideo(videoId, project.name, project.videoSize?.width, project.videoSize?.height, project.videoPosition?.x, project.videoPosition?.y, aspectRatio);
             } else {
                 window.open(project.demoLink, '_blank');
             }
